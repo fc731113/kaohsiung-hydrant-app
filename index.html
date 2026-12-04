@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b0f19" />
+  <title>高雄水源查詢</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./assets/icon-192.png" />
+  <link rel="apple-touch-icon" href="./assets/icon-192.png" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --surface: #121826;
+      --surface-2: #192236;
+      --text: #f3f6fc;
+      --muted: #9aa7bd;
+      --accent: #ef4444;
+      --accent-2: #0284c7;
+      --green: #22c55e;
+      --border: rgba(255,255,255,0.12);
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100dvh;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", Roboto, sans-serif;
+    }
+    .topbar {
+      position: sticky; top: 0; z-index: 1000;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 14px; background: rgba(18, 24, 38, 0.95); backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand img { width: 32px; height: 32px; border-radius: 8px; object-fit: contain; background: rgba(255,255,255,0.05); }
+    .brand-title { font-size: 1rem; font-weight: 800; display: block; }
+    .brand-sub { font-size: 0.72rem; color: var(--muted); display: block; }
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+    .pill {
+      font-size: 0.78rem; padding: 6px 10px; border-radius: 999px;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text); cursor: pointer;
+    }
+    .container {
+      flex: 1; width: 100%; max-width: 680px; margin: 0 auto;
+      padding: 12px 14px 36px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .gps-btn {
+      width: 100%; padding: 15px; border: none; border-radius: var(--radius);
+      background: linear-gradient(135deg, #dc2626, #ef4444); color: #fff;
+      font-size: 1rem; font-weight: 800; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      box-shadow: 0 8px 24px rgba(220, 38, 38, 0.35);
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 10px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .tab-btn {
+      padding: 10px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--muted); font-weight: 700; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--accent-2); color: #fff; border-color: var(--accent-2); }
+    .panel { display: none; flex-direction: column; gap: 10px; }
+    .panel.active { display: flex; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    select, input, textarea {
+      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px; font-size: 0.95rem; outline: none; font-family: inherit;
+    }
+    select { min-width: 120px; }
+    input, textarea { flex: 1; min-width: 180px; }
+    .primary-btn {
+      padding: 12px 16px; border: none; border-radius: 10px;
+      background: var(--accent-2); color: #fff; font-weight: 800; font-size: 0.95rem; cursor: pointer;
+    }
+    .hint { font-size: 0.78rem; color: var(--muted); line-height: 1.45; }
+    .status-box {
+      padding: 10px 12px; border-radius: 10px; background: var(--surface-2);
+      font-size: 0.85rem; color: var(--text); display: none;
+    }
+    .status-box.show { display: block; }
+    .status-box.error { border-left: 4px solid var(--accent); }
+    .candidates { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
+    .cand-btn {
+      text-align: left; padding: 10px 12px; border-radius: 8px;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text); cursor: pointer;
+    }
+    #map { width: 100%; height: 320px; border-radius: var(--radius); border: 1px solid var(--border); background: #0e1422; }
+    .map-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.78rem; color: var(--muted); padding: 0 2px; }
+    .leg-item { display: inline-flex; align-items: center; gap: 5px; }
+    .leg-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .hyd-rank {
+      width: 26px; height: 26px; border-radius: 50%; color: #fff;
+      font-size: 0.8rem; font-weight: 800; display: flex; align-items: center; justify-content: center;
+      background: var(--accent); border: 2px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+    }
+    .hyd-rank.t2 { background: #f97316; }
+    .hyd-rank.t3 { background: #0284c7; }
+    .center-pin {
+      width: 18px; height: 18px; border-radius: 50%; background: #22c55e;
+      border: 3px solid #fff; box-shadow: 0 0 12px rgba(34,197,94,0.85);
+    }
+    .result-meta { font-size: 0.85rem; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+    .hydrant-list { display: flex; flex-direction: column; gap: 10px; }
+    .hyd-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px; display: flex; flex-direction: column; gap: 10px; cursor: pointer;
+    }
+    .h-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .h-title { font-size: 0.98rem; font-weight: 800; }
+    .h-dist { font-size: 0.95rem; font-weight: 800; color: #38bdf8; white-space: nowrap; }
+    .h-sub { font-size: 0.82rem; color: var(--muted); margin-top: 3px; }
+    .h-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .nav-btn {
+      text-decoration: none; text-align: center; padding: 10px 8px;
+      border-radius: 10px; font-size: 0.9rem; font-weight: 800; color: #fff;
+    }
+    .nav-google { background: #1d4ed8; }
+    .nav-waze { background: #0f766e; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+      z-index: 2000; display: none; align-items: flex-end; justify-content: center;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-sheet {
+      width: 100%; max-width: 640px; max-height: 88dvh;
+      background: var(--surface); border-top: 1px solid var(--border);
+      border-radius: 18px 18px 0 0; display: flex; flex-direction: column; overflow: hidden;
+    }
+    .modal-head {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 14px 16px; border-bottom: 1px solid var(--border);
+    }
+    .modal-close {
+      width: 28px; height: 28px; border-radius: 50%; background: var(--surface-2);
+      color: var(--text); border: 1px solid var(--border); cursor: pointer; font-weight: 800;
+    }
+    .modal-body { padding: 14px 16px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+    .dist-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .dist-chip {
+      padding: 10px 6px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text); font-size: 0.84rem; cursor: pointer; text-align: center;
+    }
+    .dist-chip.cached { border-color: var(--green); color: #86efac; }
+    .progress-bar { width: 100%; height: 8px; background: var(--bg); border-radius: 999px; overflow: hidden; }
+    .progress-fill { height: 100%; width: 0%; background: var(--green); transition: width 0.2s; }
+    footer {
+      border-top: 1px solid var(--border); margin-top: 16px; padding: 14px 14px 24px;
+      text-align: center; font-size: 0.8rem; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+    }
+    .footer-row {
+      display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 10px;
+    }
+    .footer-meta {
+      font-size: 0.75rem; color: var(--muted); opacity: 0.88;
+    }
+    footer a, .footer-link-btn {
+      background: none; border: none; padding: 0; color: #38bdf8;
+      text-decoration: none; font-weight: 700; font-size: 0.8rem; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img id="unitLogo" src="./assets/unit-logo.png" alt="Logo" onerror="this.style.display='none'" />
+      <div>
+        <span id="appTitle" class="brand-title">高雄水源查詢</span>
+        <span id="appSub" class="brand-sub">消防栓極速定位系統</span>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span id="dbCount" class="pill">載入中...</span>
+      <button id="openPackBtn" class="pill" type="button">轄區門牌包</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <button id="gpsBtn" class="gps-btn" type="button">一鍵手機 GPS 定位查詢</button>
+
+    <section class="card">
+      <div class="tabs">
+        <button id="tabAddr" class="tab-btn active" type="button">門牌查詢</button>
+        <button id="tabCoord" class="tab-btn" type="button">經緯度座標</button>
+      </div>
+
+      <div id="panelAddr" class="panel active">
+        <div class="row">
+          <select id="districtSelect" aria-label="行政區"></select>
+          <input id="addrInput" type="text" placeholder="例：苓雅區四維三路2號 或 鹽埕區七賢三路110號" autocomplete="off" />
+        </div>
+        <button id="addrSearchBtn" class="primary-btn" type="button">查詢門牌周邊水源</button>
+        <div class="hint">支援自動辨識行政區、語音/常見錯字自動修正與國字數字轉換。</div>
+      </div>
+
+      <div id="panelCoord" class="panel">
+        <div class="row">
+          <input id="coordInput" type="text" placeholder="貼上座標，例：22.6273, 120.3014" autocomplete="off" />
+          <button id="coordSearchBtn" class="primary-btn" type="button">查詢</button>
+        </div>
+        <div class="hint">支援「緯度, 經度」、空白分隔或含座標的 Google Maps 連結。</div>
+      </div>
+
+      <div id="statusBox" class="status-box"></div>
+      <div id="candidatesBox" class="candidates"></div>
+    </section>
+
+    <section class="card">
+      <div id="map"></div>
+      <div class="map-legend">
+        <span class="leg-item"><i class="leg-dot" style="background:#22c55e;"></i>查詢點</span>
+        <span class="leg-item"><i class="leg-dot" style="background:#ef4444;"></i>地上單口</span>
+        <span class="leg-item"><i class="leg-dot" style="background:#f97316;"></i>地上雙口</span>
+        <span class="leg-item"><i class="leg-dot" style="background:#0284c7;"></i>地下式</span>
+      </div>
+    </section>
+
+    <div class="result-meta">
+      <span id="resultMeta">尚未查詢</span>
+      <span id="radiusLabel">搜尋半徑：500m（最多 20 筆）</span>
+    </div>
+    <div id="hydrantList" class="hydrant-list"></div>
+  </main>
+
+  <div id="packModal" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h2 id="packModalTitle">轄區門牌包（高雄市 38 區）</h2>
+        <button id="closePackBtn" class="modal-close" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="hint">高雄市門牌地址判讀、錯字修正與模糊搜尋模組。點選各區可預先快取離線門牌檔。</div>
+        <div class="row">
+          <button id="downloadAllBtn" class="primary-btn" type="button" style="flex:1;">一鍵下載全部 38 區</button>
+        </div>
+        <div class="progress-bar"><div id="packProgress" class="progress-fill"></div></div>
+        <div id="distGrid" class="dist-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="suggestModal" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h2>系統建議與圖資回報</h2>
+        <button id="closeSuggestBtn" class="modal-close" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="hint">歡迎回報缺栓、門牌偏差、錯字或操作建議（系統設計 BY 臺南消防 保舜）。</div>
+        <input id="suggestSender" type="text" placeholder="單位／稱呼（選填，例：高雄分隊／外勤人員）" autocomplete="off" />
+        <textarea id="suggestText" rows="4" placeholder="請輸入建議內容或問題描述..."></textarea>
+        <button id="submitSuggestBtn" class="primary-btn" type="button">送出建議</button>
+        <div id="suggestMsg" class="hint"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="helpModal" class="modal-backdrop" aria-hidden="true">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h2>高雄水源查詢系統使用說明</h2>
+        <button id="closeHelpBtn" class="modal-close" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="hint">1. 可使用「一鍵手機 GPS 定位查詢」、輸入門牌地址或貼上經緯度座標查詢周邊 500 公尺內最近消防栓（最多顯示 20 支）。</div>
+        <div class="hint">2. 點擊下方消防栓卡片可於地圖定位，或直接點選 Google Maps / Waze 導航。</div>
+        <div class="hint" style="margin-top:4px;">系統設計 BY 臺南消防 保舜</div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <div class="footer-row">
+      <span>系統設計 BY 臺南消防 保舜</span>
+      <span>｜</span>
+      <span>全體累計查詢：<strong id="totalHits">--</strong> 次</span>
+      <span>｜</span>
+      <a href="#" id="openHelpLink">使用說明</a>
+      <span>｜</span>
+      <button id="openSuggestBtn" class="footer-link-btn" type="button">系統建議</button>
+    </div>
+    <div id="appMetaInfo" class="footer-meta">版本：v2.1.0 ｜ 資料更新：讀取中...</div>
+  </footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const APP_VERSION = 'v2.1.0';
+    const DATA_CACHE_NAME = 'kh-water-data-v2.1.0';
+    const SEARCH_RADIUS_M = 500;
+    const MAX_RESULTS = 20;
+
+    const KAOHSIUNG_DISTRICTS = [
+      '鹽埕區', '鼓山區', '左營區', '楠梓區', '三民區', '新興區', '前金區', '苓雅區', '前鎮區', '旗津區',
+      '小港區', '鳳山區', '林園區', '大寮區', '大樹區', '大社區', '仁武區', '鳥松區', '岡山區', '橋頭區',
+      '燕巢區', '田寮區', '阿蓮區', '路竹區', '湖內區', '茄萣區', '永安區', '彌陀區', '梓官區', '旗山區',
+      '美濃區', '六龜區', '甲仙區', '杉林區', '內門區', '茂林區', '桃源區', '那瑪夏區'
+    ];
+
+    let APP_CONFIG = {
+      city: '高雄市',
+      title: '高雄水源查詢',
+      subtitle: '消防栓極速定位系統',
+      version: APP_VERSION,
+      updatedAt: '',
+      defaultCenter: [22.6273, 120.3014],
+      defaultDistrict: '苓雅區',
+      districts: KAOHSIUNG_DISTRICTS,
+      counterUrl: 'https://script.google.com/macros/s/AKfycbxKVrtzLM1rvpBSJMIniZWxivydTqd8aLaLf_iPQqoXkAdbPXXEA0ZWJYwP-f9IQFeSyw/exec',
+      typoPhraseMap: [['台', '臺']]
+    };
+
+    let DISTRICTS = KAOHSIUNG_DISTRICTS;
+    let hydrants = [];
+    const addrCache = new Map();
+    let map, hydLayer, markerLayer;
+
+    const nlscEmap = L.tileLayer('https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}', {
+      maxZoom: 19,
+      attribution: '&copy; 國土測繪中心'
+    });
+    const nlscPhoto = L.tileLayer('https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/{z}/{y}/{x}', {
+      maxZoom: 19,
+      attribution: '&copy; 國土測繪中心'
+    });
+
+    const TYPO_CHAR_MAP = {
+      '台': '臺', '臺': '臺',
+      '里': '里', '裡': '里',
+      '路': '路', '璐': '路',
+      '段': '段', '緞': '段',
+      '巷': '巷', '港': '港',
+      '弄': '弄', '龍': '龍'
+    };
+
+    const ROAD_TYPO_SAMPLES = ['中山路', '中正路', '建國路', '中華路'];
+
+    function formatDateTime(dateObj) {
+      if (!(dateObj instanceof Date) || Number.isNaN(dateObj.getTime())) return '';
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${dateObj.getFullYear()}/${pad(dateObj.getMonth() + 1)}/${pad(dateObj.getDate())} ${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
+    }
+
+    async function renderAppMeta(lastModifiedHeader = '') {
+      const metaEl = document.getElementById('appMetaInfo');
+      if (!metaEl) return;
+      const version = APP_CONFIG.version || APP_VERSION;
+      let updatedStr = APP_CONFIG.updatedAt ? String(APP_CONFIG.updatedAt) : '';
+
+      if (!updatedStr && lastModifiedHeader) {
+        updatedStr = formatDateTime(new Date(lastModifiedHeader));
+      }
+      if (!updatedStr) {
+        try {
+          const res = await fetch('./data/hydrants.json', { method: 'HEAD', cache: 'no-cache' });
+          const lm = res.headers.get('Last-Modified');
+          if (lm) updatedStr = formatDateTime(new Date(lm));
+        } catch (_) {}
+      }
+
+      metaEl.textContent = updatedStr
+        ? `版本：${version} ｜ 資料更新：${updatedStr}`
+        : `版本：${version}`;
+    }
+
+    function toHalfWidth(str) {
+      return (str || '')
+        .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+        .replace(/\u3000/g, ' ')
+        .trim();
+    }
+
+    function chineseNumToArabic(str) {
+      const digitMap = { '零': 0, '○': 0, '〇': 0, '一': 1, '二': 2, '兩': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 };
+      return (str || '').replace(/[零○〇一二兩三四五六七八九十百千]+/g, (token) => {
+        if (/^[零○〇一二兩三四五六七八九]+$/.test(token)) {
+          return token.split('').map((c) => digitMap[c]).join('');
+        }
+        let total = 0, current = 0;
+        for (const ch of token) {
+          if (ch === '千') { total += (current || 1) * 1000; current = 0; }
+          else if (ch === '百') { total += (current || 1) * 100; current = 0; }
+          else if (ch === '十') { total += (current || 1) * 10; current = 0; }
+          else if (ch in digitMap) { current = digitMap[ch]; }
+        }
+        return String(total + current);
+      });
+    }
+
+    function correctAddress(raw) {
+      let s = toHalfWidth(raw).replace(/\s+/g, '');
+      const phraseMap = (APP_CONFIG && APP_CONFIG.typoPhraseMap) || [];
+      for (const [wrong, right] of phraseMap) {
+        if (wrong) s = s.split(wrong).join(right);
+      }
+      s = s.split('').map((ch) => TYPO_CHAR_MAP[ch] || ch).join('');
+      return chineseNumToArabic(s).replace(/^(?:台|臺)雄市/, '');
+    }
+
+    function showStatus(msg, type = '') {
+      const box = document.getElementById('statusBox');
+      box.textContent = msg;
+      box.className = 'status-box show' + (type ? ` ${type}` : '');
+    }
+
+    function clearStatus() {
+      const box = document.getElementById('statusBox');
+      box.className = 'status-box';
+      box.textContent = '';
+      document.getElementById('candidatesBox').innerHTML = '';
+    }
+
+    function distMeters(lat1, lng1, lat2, lng2) {
+      const R = 6371000, rad = Math.PI / 180;
+      const dLat = (lat2 - lat1) * rad;
+      const dLng = (lng2 - lng1) * rad;
+      const a = Math.sin(dLat / 2) ** 2 +
+        Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function renderMap(centerLat, centerLng, label, list) {
+      if (!map) {
+        const initCenter = Array.isArray(APP_CONFIG.defaultCenter) && APP_CONFIG.defaultCenter.length === 2
+          ? APP_CONFIG.defaultCenter
+          : [22.6273, 120.3014];
+        map = L.map('map', { center: initCenter, zoom: 16, layers: [nlscEmap] });
+        L.control.layers({ '臺灣通用地圖': nlscEmap, '衛星影像': nlscPhoto }, null, { position: 'topright' }).addTo(map);
+        hydLayer = L.layerGroup().addTo(map);
+        markerLayer = L.layerGroup().addTo(map);
+      }
+      map.setView([centerLat, centerLng], 16);
+      hydLayer.clearLayers();
+      markerLayer.clearLayers();
+
+      const centerIcon = L.divIcon({ className: '', html: '<div class="center-pin"></div>', iconSize: [18, 18], iconAnchor: [9, 9] });
+      L.marker([centerLat, centerLng], { icon: centerIcon, zIndexOffset: 500 })
+        .bindPopup(`<b>${label}</b>`)
+        .addTo(markerLayer);
+
+      list.forEach((item, idx) => {
+        const [hid, hLat, hLng, hType, nearAddr] = item.hydrant;
+        const tCode = String(hType);
+        const tCls = (tCode === '2' || tCode === '3') ? 't2' : ((tCode === '4' || tCode === '5') ? 't3' : '');
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="hyd-rank ${tCls}">${idx + 1}</div>`,
+          iconSize: [26, 26],
+          iconAnchor: [13, 13]
+        });
+        L.marker([hLat, hLng], { icon })
+          .bindPopup(`<b>#${idx + 1} ${hid}</b><br>距離：<b>${Math.round(item.distance)}m</b><br>說明：${nearAddr || '無'}`)
+          .addTo(hydLayer);
+      });
+    }
+
+    async function refreshCounter(increment = false) {
+      const baseUrl = APP_CONFIG.counterUrl;
+      if (!baseUrl) return;
+      const el = document.getElementById('totalHits');
+      try {
+        const sep = baseUrl.includes('?') ? '&' : '?';
+        const url = `${baseUrl}${sep}city=${encodeURIComponent(APP_CONFIG.city || '高雄市')}&app=${encodeURIComponent(APP_CONFIG.title || '高雄水源查詢')}&action=${increment ? 'hit' : 'get'}&_t=${Date.now()}`;
+        const resp = await fetch(url, { cache: 'no-cache' });
+        const rawText = (await resp.text()).trim();
+        let val = null;
+        try {
+          const json = JSON.parse(rawText);
+          val = json.total ?? json.count ?? json.hits ?? json.value ?? null;
+        } catch {
+          const m = rawText.match(/\d[\d,]*/);
+          if (m) val = parseInt(m[0].replace(/,/g, ''), 10);
+        }
+        if (el && val !== null && !Number.isNaN(Number(val))) {
+          el.textContent = Number(val).toLocaleString();
+        }
+      } catch {}
+    }
+
+    async function submitSuggestion() {
+      const sender = document.getElementById('suggestSender').value.trim();
+      const message = document.getElementById('suggestText').value.trim();
+      const msgEl = document.getElementById('suggestMsg');
+      const btn = document.getElementById('submitSuggestBtn');
+      const modal = document.getElementById('suggestModal');
+      const baseUrl = APP_CONFIG.counterUrl;
+
+      if (!message) {
+        msgEl.textContent = '請先輸入建議內容。';
+        return;
+      }
+      if (!baseUrl) {
+        msgEl.textContent = '尚未設定回饋後端網址。';
+        return;
+      }
+
+      btn.disabled = true;
+      msgEl.textContent = '傳送中...';
+
+      try {
+        const sep = baseUrl.includes('?') ? '&' : '?';
+        const qs = new URLSearchParams({
+          action: 'suggest',
+          city: APP_CONFIG.city || '高雄市',
+          version: APP_CONFIG.version || APP_VERSION,
+          sender,
+          message,
+          _t: String(Date.now())
+        });
+        await fetch(`${baseUrl}${sep}${qs.toString()}`, { mode: 'no-cors', cache: 'no-store' });
+        document.getElementById('suggestText').value = '';
+        msgEl.textContent = '已送出，感謝你的建議！';
+        setTimeout(() => modal.classList.remove('open'), 900);
+      } catch (_) {
+        msgEl.textContent = '目前無法連線，請確認網路狀態後再試一次。';
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function renderHydrants(centerLat, centerLng, label) {
+      const found = [];
+      for (const h of hydrants) {
+        const d = distMeters(centerLat, centerLng, h[1], h[2]);
+        if (d <= SEARCH_RADIUS_M) found.push({ hydrant: h, distance: d });
+      }
+      found.sort((a, b) => a.distance - b.distance);
+      const top = found.slice(0, MAX_RESULTS);
+
+      renderMap(centerLat, centerLng, label, top);
+      refreshCounter(true);
+
+      const meta = document.getElementById('resultMeta');
+      const listEl = document.getElementById('hydrantList');
+      meta.textContent = `${SEARCH_RADIUS_M}m 內共 ${found.length} 支（顯示 ${top.length} 支）`;
+
+      if (!top.length) {
+        listEl.innerHTML = `<div class="card"><div class="hint">方圓 ${SEARCH_RADIUS_M} 公尺內查無消防栓資料。</div></div>`;
+        return;
+      }
+
+      listEl.innerHTML = top.map((item, idx) => {
+        const [hid, hLat, hLng, hType, nearAddr] = item.hydrant;
+        const dInt = Math.round(item.distance);
+        const gUrl = `https://www.google.com/maps/dir/?api=1&destination=${hLat},${hLng}`;
+        const wUrl = `https://waze.com/ul?ll=${hLat},${hLng}&navigate=yes`;
+        return `
+          <div class="hyd-card" onclick="focusHydrant(${hLat}, ${hLng})">
+            <div class="h-top">
+              <div>
+                <div class="h-title">#${idx + 1} 消防栓（${hid}）</div>
+                <div class="h-sub">型式：${hType ?? '-'} ｜ ${nearAddr || '未配對'}</div>
+              </div>
+              <div class="h-dist">${dInt} m</div>
+            </div>
+            <div class="h-actions" onclick="event.stopPropagation()">
+              <a class="nav-btn nav-google" href="${gUrl}" target="_blank" rel="noopener">Google 導航</a>
+              <a class="nav-btn nav-waze" href="${wUrl}" target="_blank" rel="noopener">Waze 導航</a>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    window.focusHydrant = function(lat, lng) {
+      if (map) map.setView([lat, lng], 18);
+    };
+
+    async function loadDistrict(dist) {
+      if (addrCache.has(dist)) return addrCache.get(dist);
+      const resp = await fetch(`./data/addr/${encodeURIComponent(dist)}.json`);
+      if (!resp.ok) throw new Error(`無法載入 ${dist} 門牌資料`);
+      const data = await resp.json();
+      addrCache.set(dist, data);
+      return data;
+    }
+
+    function renderCandidates(entries, dist) {
+      const box = document.getElementById('candidatesBox');
+      box.innerHTML = entries.map((entry) => {
+        const [addr] = entry;
+        return `<button class="cand-btn" type="button">${dist}${addr}</button>`;
+      }).join('');
+      Array.from(box.children).forEach((btn, i) => {
+        btn.addEventListener('click', () => {
+          const [addr, lat, lng] = entries[i];
+          clearStatus();
+          renderHydrants(lat, lng, `${dist}${addr}`);
+        });
+      });
+    }
+
+    async function searchAddress() {
+      clearStatus();
+      const sel = document.getElementById('districtSelect');
+      const raw = document.getElementById('addrInput').value.trim();
+      if (!raw) {
+        showStatus('請輸入門牌地址或路名關鍵字。', 'error');
+        return;
+      }
+
+      const correctedRaw = correctAddress(raw);
+      const normInput = toHalfWidth(raw).replace(/\s+/g, '').replace(/^(?:台|臺)雄市/, '');
+      const wasTypoFixed = correctedRaw !== normInput;
+
+      let dist = sel.value;
+      for (const d of DISTRICTS) {
+        if (correctedRaw.startsWith(d)) {
+          dist = d;
+          sel.value = d;
+          break;
+        }
+      }
+
+      const queryKey = correctedRaw.startsWith(dist) ? correctedRaw.slice(dist.length) : correctedRaw;
+      showStatus(`正在查詢 ${dist} 門牌資料...`);
+
+      try {
+        const rows = await loadDistrict(dist);
+        const scored = [];
+        for (const entry of rows) {
+          const addrStr = entry[0];
+          const normAddr = correctAddress(addrStr);
+          let score = 0;
+          if (normAddr === queryKey) score = 100;
+          else if (queryKey && normAddr.startsWith(queryKey)) score = 95;
+          else if (queryKey && normAddr.includes(queryKey)) score = 80;
+          if (score > 0) scored.push({ entry, score });
+        }
+        scored.sort((a, b) => b.score - a.score);
+
+        if (!scored.length) {
+          showStatus(`在 ${dist} 查無「${queryKey}」，可改用路名或參考常見路名（${ROAD_TYPO_SAMPLES.join('、')}）。`, 'error');
+          return;
+        }
+
+        const fixHint = wasTypoFixed ? `（已自動校正為「${dist}${queryKey}」）` : '';
+        if (scored.length === 1 || scored[0].score === 100) {
+          const [addr, lat, lng] = scored[0].entry;
+          clearStatus();
+          renderHydrants(lat, lng, `${dist}${addr}`);
+        } else {
+          const topList = scored.slice(0, MAX_RESULTS);
+          showStatus(`找到 ${scored.length} 筆相關門牌${fixHint}，請點選下方門牌定位：`);
+          renderCandidates(topList.map((s) => s.entry), dist);
+        }
+      } catch (err) {
+        showStatus(err.message || '門牌查詢失敗', 'error');
+      }
+    }
+
+    function parseCoord(raw) {
+      const m = (raw || '').match(/(-?\d+\.\d+)\s*[,\s]\s*(-?\d+\.\d+)/);
+      if (!m) return null;
+      let lat = parseFloat(m[1]), lng = parseFloat(m[2]);
+      if (lat > 100 && lng < 50) [lat, lng] = [lng, lat];
+      if (Number.isNaN(lat) || Number.isNaN(lng)) return null;
+      return { lat, lng };
+    }
+
+    function searchCoord() {
+      clearStatus();
+      const parsed = parseCoord(document.getElementById('coordInput').value);
+      if (!parsed) {
+        showStatus('無法解析座標，請輸入如 22.6273, 120.3014 的格式。', 'error');
+        return;
+      }
+      renderHydrants(parsed.lat, parsed.lng, `座標 (${parsed.lat.toFixed(5)}, ${parsed.lng.toFixed(5)})`);
+    }
+
+    function startGps() {
+      clearStatus();
+      if (!navigator.geolocation) {
+        showStatus('此裝置不支援 GPS 定位。', 'error');
+        return;
+      }
+      showStatus('正在取得 GPS 定位...');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const { latitude, longitude, accuracy } = pos.coords;
+          clearStatus();
+          renderHydrants(latitude, longitude, `GPS 定位 (±${Math.round(accuracy)}m)`);
+        },
+        (err) => showStatus(`GPS 定位失敗：${err.message}`, 'error'),
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 }
+      );
+    }
+
+    async function updateDistrictCacheBadges() {
+      const grid = document.getElementById('distGrid');
+      if (!('caches' in window)) return;
+      const cache = await caches.open(DATA_CACHE_NAME);
+      for (const btn of grid.querySelectorAll('.dist-chip')) {
+        const d = btn.dataset.dist;
+        const hit = await cache.match(`./data/addr/${encodeURIComponent(d)}.json`);
+        btn.classList.toggle('cached', Boolean(hit));
+      }
+    }
+
+    function initPackModal() {
+      const modal = document.getElementById('packModal');
+      const grid = document.getElementById('distGrid');
+      grid.innerHTML = DISTRICTS.map((d) => `<button class="dist-chip" data-dist="${d}" type="button">${d}</button>`).join('');
+
+      grid.querySelectorAll('.dist-chip').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const d = btn.dataset.dist;
+          btn.textContent = `${d} 下載中...`;
+          try {
+            await loadDistrict(d);
+            btn.textContent = `${d} ✓`;
+            btn.classList.add('cached');
+          } catch {
+            btn.textContent = `${d} 失敗`;
+          }
+        });
+      });
+
+      document.getElementById('openPackBtn').addEventListener('click', async () => {
+        modal.classList.add('open');
+        await updateDistrictCacheBadges();
+      });
+      document.getElementById('closePackBtn').addEventListener('click', () => modal.classList.remove('open'));
+      modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('open'); });
+
+      document.getElementById('downloadAllBtn').addEventListener('click', async () => {
+        const fill = document.getElementById('packProgress');
+        let done = 0;
+        for (const dist of DISTRICTS) {
+          try { await loadDistrict(dist); } catch {}
+          done++;
+          fill.style.width = `${Math.round((done / DISTRICTS.length) * 100)}%`;
+        }
+        await updateDistrictCacheBadges();
+      });
+    }
+
+    async function loadConfigAndApply() {
+      try {
+        const r = await fetch('./config.json', { cache: 'no-cache' });
+        if (r.ok) {
+          const cfg = await r.json();
+          APP_CONFIG = { ...APP_CONFIG, ...cfg };
+          if (Array.isArray(cfg.districts) && cfg.districts.length) {
+            DISTRICTS = cfg.districts;
+          }
+        }
+      } catch {}
+
+      document.title = APP_CONFIG.title || '高雄水源查詢';
+      document.getElementById('appTitle').textContent = APP_CONFIG.title || '高雄水源查詢';
+      document.getElementById('appSub').textContent = APP_CONFIG.subtitle || '消防栓極速定位系統';
+      document.getElementById('packModalTitle').textContent = `轄區門牌包（${APP_CONFIG.city || '高雄市'} ${DISTRICTS.length} 區）`;
+      document.getElementById('downloadAllBtn').textContent = `一鍵下載全部 ${DISTRICTS.length} 區`;
+
+      const sel = document.getElementById('districtSelect');
+      sel.innerHTML = DISTRICTS.map((d) => `<option value="${d}">${d}</option>`).join('');
+      sel.value = DISTRICTS.includes(APP_CONFIG.defaultDistrict) ? APP_CONFIG.defaultDistrict : '苓雅區';
+    }
+
+    async function initApp() {
+      await loadConfigAndApply();
+      renderAppMeta();
+      initPackModal();
+
+      const c = Array.isArray(APP_CONFIG.defaultCenter) && APP_CONFIG.defaultCenter.length === 2
+        ? APP_CONFIG.defaultCenter
+        : [22.6273, 120.3014];
+      renderMap(c[0], c[1], APP_CONFIG.title || '高雄水源查詢', []);
+
+      try {
+        const resp = await fetch('./data/hydrants.json');
+        renderAppMeta(resp.headers.get('Last-Modified') || '');
+        hydrants = await resp.json();
+        document.getElementById('dbCount').textContent = `${hydrants.length.toLocaleString()} 支`;
+      } catch {
+        document.getElementById('dbCount').textContent = '載入失敗';
+      }
+
+      refreshCounter(false);
+
+      document.getElementById('gpsBtn').addEventListener('click', startGps);
+      document.getElementById('addrSearchBtn').addEventListener('click', searchAddress);
+      document.getElementById('coordSearchBtn').addEventListener('click', searchCoord);
+      document.getElementById('addrInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') searchAddress(); });
+      document.getElementById('coordInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') searchCoord(); });
+
+      document.getElementById('tabAddr').addEventListener('click', () => {
+        document.getElementById('tabAddr').classList.add('active');
+        document.getElementById('tabCoord').classList.remove('active');
+        document.getElementById('panelAddr').classList.add('active');
+        document.getElementById('panelCoord').classList.remove('active');
+      });
+      document.getElementById('tabCoord').addEventListener('click', () => {
+        document.getElementById('tabCoord').classList.add('active');
+        document.getElementById('tabAddr').classList.remove('active');
+        document.getElementById('panelCoord').classList.add('active');
+        document.getElementById('panelAddr').classList.remove('active');
+      });
+
+      const suggestModal = document.getElementById('suggestModal');
+      document.getElementById('openSuggestBtn').addEventListener('click', () => {
+        document.getElementById('suggestMsg').textContent = '';
+        suggestModal.classList.add('open');
+      });
+      document.getElementById('closeSuggestBtn').addEventListener('click', () => suggestModal.classList.remove('open'));
+      suggestModal.addEventListener('click', (e) => { if (e.target === suggestModal) suggestModal.classList.remove('open'); });
+      document.getElementById('submitSuggestBtn').addEventListener('click', submitSuggestion);
+
+      const helpModal = document.getElementById('helpModal');
+      document.getElementById('openHelpLink').addEventListener('click', (e) => {
+        e.preventDefault();
+        helpModal.classList.add('open');
+      });
+      document.getElementById('closeHelpBtn').addEventListener('click', () => helpModal.classList.remove('open'));
+      helpModal.addEventListener('click', (e) => { if (e.target === helpModal) helpModal.classList.remove('open'); });
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
