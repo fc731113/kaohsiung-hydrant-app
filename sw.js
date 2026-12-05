@@ -1,4 +1,4 @@
-const CACHE_VERSION = "v2.1.0";
+const CACHE_VERSION = "v2.1.1";
 const STATIC_CACHE = `kh-water-static-${CACHE_VERSION}`;
 const DATA_CACHE = `kh-water-data-${CACHE_VERSION}`;
 const TILE_CACHE = `kh-water-tiles-${CACHE_VERSION}`;
