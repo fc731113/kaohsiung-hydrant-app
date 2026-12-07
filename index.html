@@ -530,14 +530,6 @@
           : [22.6273, 120.3014];
         map = L.map('map', { center: initCenter, zoom: 16, layers: [nlscEmap] });
         L.control.layers({ '臺灣通用地圖': nlscEmap, '衛星影像': nlscPhoto }, null, { position: 'topright' }).addTo(map);
-      map.on('contextmenu', (e) => {
-        const { lat, lng } = e.latlng;
-        if (typeof queryByCoord === 'function') {
-          queryByCoord(lat, lng, `地圖長按點 (${lat.toFixed(6)}, ${lng.toFixed(6)})`);
-        } else if (typeof runHydrantQuery === 'function') {
-          runHydrantQuery(lat, lng, `地圖長按點 (${lat.toFixed(6)}, ${lng.toFixed(6)})`);
-        }
-      });
         hydLayer = L.layerGroup().addTo(map);
         markerLayer = L.layerGroup().addTo(map);
       }
@@ -642,6 +634,60 @@
         btn.disabled = false;
       }
     }
+
+    
+      function triggerLongPressQuery(lat, lng) {
+        if (typeof lat !== 'number' || typeof lng !== 'number' || Number.isNaN(lat) || Number.isNaN(lng)) return;
+        const coordEl = document.getElementById('coordInput');
+        if (coordEl) coordEl.value = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+        if (typeof clearStatus === 'function') clearStatus();
+        if (typeof renderHydrants === 'function') {
+          renderHydrants(lat, lng, `地圖長按點 (${lat.toFixed(5)}, ${lng.toFixed(5)})`);
+        } else if (typeof queryByCoord === 'function') {
+          queryByCoord(lat, lng, `地圖長按點 (${lat.toFixed(5)}, ${lng.toFixed(5)})`);
+        }
+      }
+
+      if (typeof map !== 'undefined' && map && !map._longPressBound) {
+        map._longPressBound = true;
+        map.on('contextmenu', (e) => {
+          if (e && e.latlng) triggerLongPressQuery(e.latlng.lat, e.latlng.lng);
+        });
+
+        const container = map.getContainer();
+        let pressTimer = null;
+        let startPt = null;
+
+        container.addEventListener('touchstart', (ev) => {
+          if (!ev.touches || ev.touches.length !== 1) return;
+          const t = ev.touches[0];
+          startPt = { x: t.clientX, y: t.clientY };
+          clearTimeout(pressTimer);
+          pressTimer = setTimeout(() => {
+            if (!startPt) return;
+            const rect = container.getBoundingClientRect();
+            const latlng = map.containerPointToLatLng([startPt.x - rect.left, startPt.y - rect.top]);
+            triggerLongPressQuery(latlng.lat, latlng.lng);
+            startPt = null;
+          }, 600);
+        }, { passive: true });
+
+        container.addEventListener('touchmove', (ev) => {
+          if (!startPt || !ev.touches || ev.touches.length !== 1) return;
+          const t = ev.touches[0];
+          if (Math.hypot(t.clientX - startPt.x, t.clientY - startPt.y) > 12) {
+            clearTimeout(pressTimer);
+            startPt = null;
+          }
+        }, { passive: true });
+
+        const cancelPress = () => {
+          clearTimeout(pressTimer);
+          startPt = null;
+        };
+        container.addEventListener('touchend', cancelPress, { passive: true });
+        container.addEventListener('touchcancel', cancelPress, { passive: true });
+      }
 
     function renderHydrants(centerLat, centerLng, label) {
       const found = [];
