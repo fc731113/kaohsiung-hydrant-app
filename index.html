@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
@@ -348,8 +348,8 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
-    const APP_VERSION = 'v2.1.0';
-    const DATA_CACHE_NAME = 'kh-water-data-v2.1.0';
+    const APP_VERSION = 'v2.2.0';
+    const DATA_CACHE_NAME = 'kh-addr-v1';
     const SEARCH_RADIUS_M = 500;
     const MAX_RESULTS = 20;
 
@@ -480,7 +480,10 @@
         if (wrong) s = s.split(wrong).join(right);
       }
       s = s.split('').map((ch) => TYPO_CHAR_MAP[ch] || ch).join('');
-      return chineseNumToArabic(s).replace(/^(?:台|臺)雄市/, '');
+      return chineseNumToArabic(s)
+        .replace(/^(?:台|臺)雄市/, '')
+        .replace(/(\d+)-(\d+)/g, '$1之$2')
+        .replace(/[（(]([^）)]+)[）)]/g, '$1');
     }
 
     function showStatus(msg, type = '') {
@@ -759,15 +762,26 @@
 
       try {
         const rows = await loadDistrict(dist);
-        const scored = [];
-        for (const entry of rows) {
-          const addrStr = entry[0];
-          const normAddr = correctAddress(addrStr);
-          let score = 0;
-          if (normAddr === queryKey) score = 100;
-          else if (queryKey && normAddr.startsWith(queryKey)) score = 95;
-          else if (queryKey && normAddr.includes(queryKey)) score = 80;
-          if (score > 0) scored.push({ entry, score });
+        const matchRows = (key, exactScore, prefixScore, subScore) => {
+          const out = [];
+          for (const entry of rows) {
+            const addrStr = entry[0];
+            const normAddr = correctAddress(addrStr);
+            let score = 0;
+            if (normAddr === key) score = exactScore;
+            else if (key && normAddr.startsWith(key)) score = prefixScore;
+            else if (key && normAddr.includes(key)) score = subScore;
+            if (score > 0) out.push({ entry, score });
+          }
+          return out;
+        };
+
+        let scored = matchRows(queryKey, 100, 95, 80);
+        let effectiveKey = queryKey;
+        const strippedVillageKey = queryKey.replace(/^([^路街大道巷弄號段]{1,4})里(?=[0-9巷弄])/, '$1');
+        if (!scored.length && strippedVillageKey !== queryKey) {
+          scored = matchRows(strippedVillageKey, 98, 92, 75);
+          if (scored.length) effectiveKey = strippedVillageKey;
         }
         scored.sort((a, b) => b.score - a.score);
 
@@ -776,7 +790,7 @@
           return;
         }
 
-        const fixHint = wasTypoFixed ? `（已自動校正為「${dist}${queryKey}」）` : '';
+        const fixHint = (wasTypoFixed || effectiveKey !== queryKey) ? `（已自動校正為「${dist}${effectiveKey}」）` : '';
         if (scored.length === 1 || scored[0].score === 100) {
           const [addr, lat, lng] = scored[0].entry;
           clearStatus();

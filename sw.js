@@ -1,133 +1,138 @@
-const CACHE_VERSION = "v2.1.1";
-const STATIC_CACHE = `kh-water-static-${CACHE_VERSION}`;
-const DATA_CACHE = `kh-water-data-${CACHE_VERSION}`;
-const TILE_CACHE = `kh-water-tiles-${CACHE_VERSION}`;
+﻿const CITY_PREFIX = "kh";
+const LEGACY_PREFIX = "kh-water-";
 
-const CORE_FILES = [
+const CORE_CACHE = `${CITY_PREFIX}-core-v1`;
+const DATA_CACHE = `${CITY_PREFIX}-data-v1`;
+const ADDR_CACHE = `${CITY_PREFIX}-addr-v1`;
+const TILE_CACHE = `${CITY_PREFIX}-tiles-v1`;
+const ALLOWED_CACHES = new Set([CORE_CACHE, DATA_CACHE, ADDR_CACHE, TILE_CACHE]);
+
+const CORE_ASSETS = [
   "./",
   "./index.html",
   "./config.json",
-  "./manifest.json"
+  "./manifest.json",
+  "./assets/icon-192.png",
+  "./assets/icon-512.png",
+  "./assets/apple-touch-icon.png",
+  "./assets/unit-logo.png"
+];
+
+const PRECACHE_DATA = [
+  "./data/hydrants.json"
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(STATIC_CACHE).then((cache) =>
-      Promise.allSettled(CORE_FILES.map((url) => cache.add(url)))
-    )
+    Promise.all([
+      caches.open(CORE_CACHE).then((cache) =>
+        Promise.allSettled(CORE_ASSETS.map((url) => cache.add(url)))
+      ),
+      caches.open(DATA_CACHE).then((cache) =>
+        Promise.allSettled(PRECACHE_DATA.map((url) => cache.add(url)))
+      )
+    ]).then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
-  const validCaches = new Set([STATIC_CACHE, DATA_CACHE, TILE_CACHE]);
   event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.map((k) => (validCaches.has(k) ? null : caches.delete(k)))))
-      .then(() => self.clients.claim())
+    caches.keys().then((keys) =>
+      Promise.all(
+        keys
+          .filter((k) =>
+            (k.startsWith(`${CITY_PREFIX}-`) && !ALLOWED_CACHES.has(k)) ||
+            k.startsWith(LEGACY_PREFIX)
+          )
+          .map((k) => caches.delete(k))
+      )
+    ).then(() => self.clients.claim())
   );
 });
 
+async function fetchWithTimeout(request, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(request, {
+      cache: "no-store",
+      signal: controller.signal
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function networkFirstWithFallback(request, cacheName, timeoutMs) {
+  const cache = await caches.open(cacheName);
+  try {
+    const res = await fetchWithTimeout(request, timeoutMs);
+    if (res && res.status === 200) {
+      cache.put(request, res.clone()).catch(() => {});
+      return res;
+    }
+    throw new Error(`HTTP ${res ? res.status : "ERR"}`);
+  } catch (err) {
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    throw err;
+  }
+}
+
+function isMapTileRequest(url) {
+  return (
+    url.hostname.includes("tile.openstreetmap.org") ||
+    url.hostname.includes("wmts.nlsc.gov.tw")
+  );
+}
+
 self.addEventListener("fetch", (event) => {
-  const req = event.request;
-  if (req.method !== "GET") return;
+  if (event.request.method !== "GET") return;
+  const url = new URL(event.request.url);
 
-  const url = new URL(req.url);
-
-  if (url.hostname.includes("script.google.com") || url.hostname.includes("script.googleusercontent.com")) {
-    return;
-  }
-
-  if (url.pathname.endsWith("/config.json") || url.pathname === "/config.json") {
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(STATIC_CACHE).then((c) => c.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match(req))
-    );
-    return;
-  }
-
-  if (url.pathname.includes("/data/addr/")) {
-    event.respondWith(
-      caches.open(DATA_CACHE).then(async (cache) => {
-        const cached = await cache.match(req);
-        if (cached) return cached;
-        try {
-          const res = await fetch(req);
-          if (res && res.ok) cache.put(req, res.clone());
-          return res;
-        } catch (_) {
-          return new Response("[]", { headers: { "Content-Type": "application/json; charset=utf-8" } });
-        }
-      })
-    );
-    return;
-  }
-
-  if (url.pathname.includes("/data/")) {
-    event.respondWith(
-      caches.open(DATA_CACHE).then(async (cache) => {
-        try {
-          const res = await fetch(req);
-          if (res && res.ok) {
-            cache.put(req, res.clone());
-          }
-          return res;
-        } catch (_) {
-          const cached = await cache.match(req);
-          return cached || new Response("[]", { headers: { "Content-Type": "application/json; charset=utf-8" } });
-        }
-      })
-    );
-    return;
-  }
-
-  if (url.hostname.includes("wmts.nlsc.gov.tw") || url.hostname.includes("tile.openstreetmap.org")) {
+  if (isMapTileRequest(url)) {
     event.respondWith(
       caches.open(TILE_CACHE).then(async (cache) => {
-        const cached = await cache.match(req);
+        const cached = await cache.match(event.request);
         if (cached) return cached;
-        try {
-          const res = await fetch(req);
-          if (res.ok) {
-            cache.put(req, res.clone());
-            trimCache(TILE_CACHE, 600);
-          }
-          return res;
-        } catch (_) {
-          return new Response("", { status: 504 });
+        const res = await fetch(event.request);
+        if (res && (res.status === 200 || res.type === "opaque")) {
+          cache.put(event.request, res.clone()).catch(() => {});
         }
+        return res;
       })
     );
+    return;
+  }
+
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.endsWith("/sw.js")) return;
+
+  if (url.pathname.includes("/data/addr/")) {
+    event.respondWith(networkFirstWithFallback(event.request, ADDR_CACHE, 5000));
+    return;
+  }
+
+  if (url.pathname.endsWith("/hydrants.json") || url.pathname.endsWith("/config.json")) {
+    event.respondWith(networkFirstWithFallback(event.request, DATA_CACHE, 5000));
+    return;
+  }
+
+  if (event.request.mode === "navigate" || url.pathname.endsWith(".html")) {
+    event.respondWith(networkFirstWithFallback(event.request, CORE_CACHE, 3500));
     return;
   }
 
   event.respondWith(
-    caches.match(req).then((cached) => {
-      const network = fetch(req)
-        .then((res) => {
-          if (res.ok && (url.origin === self.location.origin || url.hostname.includes("unpkg.com"))) {
-            const copy = res.clone();
-            caches.open(STATIC_CACHE).then((c) => c.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || network;
+    caches.match(event.request).then((cached) => {
+      if (cached) return cached;
+      return fetch(event.request).then((res) => {
+        if (res && res.status === 200) {
+          const copy = res.clone();
+          caches.open(CORE_CACHE).then((cache) => cache.put(event.request, copy));
+        }
+        return res;
+      });
     })
   );
 });
-
-async function trimCache(cacheName, maxItems) {
-  const cache = await caches.open(cacheName);
-  const keys = await cache.keys();
-  if (keys.length > maxItems) {
-    await cache.delete(keys[0]);
-  }
-}
