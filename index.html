@@ -213,6 +213,14 @@
       background: none; border: none; padding: 0; color: #38bdf8;
       text-decoration: underline; font-weight: 700; font-size: 0.82rem; cursor: pointer;
     }
+  
+    #map, .leaflet-container, .leaflet-pane, .leaflet-tile-pane, .leaflet-marker-pane {
+      -webkit-user-select: none !important;
+      user-select: none !important;
+      -webkit-touch-callout: none !important;
+      touch-action: none;
+    }
+
   </style>
 </head>
 <body>
@@ -650,7 +658,7 @@
 
       if (typeof map !== 'undefined' && map && !map._longPressBound) {
         map._longPressBound = true;
-        map.on('contextmenu', (e) => {
+        map.on('contextmenu', (e) => { if (e && e.originalEvent && e.originalEvent.preventDefault) e.originalEvent.preventDefault();
           if (e && e.latlng) triggerLongPressQuery(e.latlng.lat, e.latlng.lng);
         });
 
