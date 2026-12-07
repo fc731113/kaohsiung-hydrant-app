@@ -537,6 +537,7 @@
           ? APP_CONFIG.defaultCenter
           : [22.6273, 120.3014];
         map = L.map('map', { center: initCenter, zoom: 16, layers: [nlscEmap] });
+        bindMapLongPress(map);
         L.control.layers({ '臺灣通用地圖': nlscEmap, '衛星影像': nlscPhoto }, null, { position: 'topright' }).addTo(map);
         hydLayer = L.layerGroup().addTo(map);
         markerLayer = L.layerGroup().addTo(map);
@@ -647,19 +648,23 @@
       function triggerLongPressQuery(lat, lng) {
         if (typeof lat !== 'number' || typeof lng !== 'number' || Number.isNaN(lat) || Number.isNaN(lng)) return;
         const coordEl = document.getElementById('coordInput');
-        if (coordEl) coordEl.value = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+        if (coordEl) {
+          coordEl.value = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+          coordEl.dispatchEvent(new Event('input', { bubbles: true }));
+        }
         if (typeof clearStatus === 'function') clearStatus();
-        if (typeof renderHydrants === 'function') {
+        if (typeof searchCoord === 'function') {
+          searchCoord();
+        } else if (typeof renderHydrants === 'function') {
           renderHydrants(lat, lng, `地圖長按點 (${lat.toFixed(5)}, ${lng.toFixed(5)})`);
-        } else if (typeof queryByCoord === 'function') {
-          queryByCoord(lat, lng, `地圖長按點 (${lat.toFixed(5)}, ${lng.toFixed(5)})`);
         }
       }
 
-      if (typeof map !== 'undefined' && map && !map._longPressBound) {
-        map._longPressBound = true;
+      function bindMapLongPress(targetMap) {
+        if (!targetMap || targetMap._longPressBound) return;
+        targetMap._longPressBound = true;
 
-        map.on('contextmenu', (e) => {
+        targetMap.on('contextmenu', (e) => {
           if (e && e.originalEvent && e.originalEvent.preventDefault) {
             e.originalEvent.preventDefault();
           }
@@ -668,7 +673,7 @@
           }
         });
 
-        const container = map.getContainer();
+        const container = targetMap.getContainer();
         let pressTimer = null;
         let startPt = null;
 
@@ -680,7 +685,7 @@
           pressTimer = setTimeout(() => {
             if (!startPt) return;
             const rect = container.getBoundingClientRect();
-            const latlng = map.containerPointToLatLng([startPt.x - rect.left, startPt.y - rect.top]);
+            const latlng = targetMap.containerPointToLatLng([startPt.x - rect.left, startPt.y - rect.top]);
             triggerLongPressQuery(latlng.lat, latlng.lng);
             startPt = null;
           }, 600);
@@ -701,6 +706,7 @@
         };
         container.addEventListener('touchend', cancelPress, { passive: true });
         container.addEventListener('touchcancel', cancelPress, { passive: true });
+      }
       }
       }
 
