@@ -814,12 +814,42 @@
     }
 
     function parseCoord(raw) {
-      const m = (raw || '').match(/(-?\d+\.\d+)\s*[,\s]\s*(-?\d+\.\d+)/);
+      const str = (raw || '').trim();
+      if (!str) return null;
+
+      const normalize = (a, b) => {
+        let lat = parseFloat(a), lng = parseFloat(b);
+        if (lat > 100 && lng < 50) [lat, lng] = [lng, lat];
+        if (Number.isNaN(lat) || Number.isNaN(lng)) return null;
+        if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+        return { lat, lng };
+      };
+
+      // 1. Google Maps 分享連結大頭針參數 !3d{lat}!4d{lng}
+      const d34 = str.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/i);
+      if (d34) {
+        const res = normalize(d34[1], d34[2]);
+        if (res) return res;
+      }
+
+      // 2. Google Maps 網址視角/街景 @{lat},{lng}
+      const atMatch = str.match(/@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/);
+      if (atMatch) {
+        const res = normalize(atMatch[1], atMatch[2]);
+        if (res) return res;
+      }
+
+      // 3. 查詢參數 query= / q= / ll= / destination=
+      const qMatch = str.match(/(?:[?&](?:query|q|ll|destination|viewpoint)=)(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)/i);
+      if (qMatch) {
+        const res = normalize(qMatch[1], qMatch[2]);
+        if (res) return res;
+      }
+
+      // 4. 一般文字「緯度, 經度」或空白分隔
+      const m = str.match(/(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)/);
       if (!m) return null;
-      let lat = parseFloat(m[1]), lng = parseFloat(m[2]);
-      if (lat > 100 && lng < 50) [lat, lng] = [lng, lat];
-      if (Number.isNaN(lat) || Number.isNaN(lng)) return null;
-      return { lat, lng };
+      return normalize(m[1], m[2]);
     }
 
     function searchCoord() {
