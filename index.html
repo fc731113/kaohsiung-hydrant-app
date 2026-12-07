@@ -274,7 +274,7 @@
         <span class="leg-item"><i class="leg-dot" style="background:#dc2626;"></i>地上單口</span>
         <span class="leg-item"><i class="leg-dot" style="background:#d97706;"></i>地上雙口</span>
         <span class="leg-item"><i class="leg-dot" style="background:#0284c7;"></i>地下式</span>
-        <span class="leg-item" style="margin-left:auto;">點擊下方卡片可連動地圖</span>
+        <span class="leg-item" style="margin-left:auto;">長按地圖可定點查詢｜點擊下方卡片可連動地圖</span>
       </div>
     </section>
 
@@ -530,6 +530,14 @@
           : [22.6273, 120.3014];
         map = L.map('map', { center: initCenter, zoom: 16, layers: [nlscEmap] });
         L.control.layers({ '臺灣通用地圖': nlscEmap, '衛星影像': nlscPhoto }, null, { position: 'topright' }).addTo(map);
+      map.on('contextmenu', (e) => {
+        const { lat, lng } = e.latlng;
+        if (typeof queryByCoord === 'function') {
+          queryByCoord(lat, lng, `地圖長按點 (${lat.toFixed(6)}, ${lng.toFixed(6)})`);
+        } else if (typeof runHydrantQuery === 'function') {
+          runHydrantQuery(lat, lng, `地圖長按點 (${lat.toFixed(6)}, ${lng.toFixed(6)})`);
+        }
+      });
         hydLayer = L.layerGroup().addTo(map);
         markerLayer = L.layerGroup().addTo(map);
       }
