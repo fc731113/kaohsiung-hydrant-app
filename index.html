@@ -852,6 +852,39 @@
           scored = matchRows(strippedVillageKey, 98, 92, 75);
           if (scored.length) effectiveKey = strippedVillageKey;
         }
+
+        const buildRuralFallbacks = (key) => {
+          const list = [];
+          const push = (k, scores) => {
+            if (k && k !== key && !list.some((x) => x.k === k)) list.push({ k, scores });
+          };
+          const ruralNormDash = key.replace(/(\d+)[-－—~～](\d+)/g, '$1之$2');
+          push(ruralNormDash, [99, 94, 78]);
+
+          const ruralDropVillage = ruralNormDash.replace(/^[^路街大道巷弄號段0-9]{1,4}[村里](?:[0-9]+鄰)?(?![路街大道0-9巷弄號段])/, '');
+          push(ruralDropVillage, [98, 92, 76]);
+
+          const ruralKeepVillage = ruralNormDash.replace(/^([^路街大道巷弄號段0-9]{1,4})[村里](?:[0-9]+鄰)?(?=[0-9巷弄])/, '$1');
+          push(ruralKeepVillage, [97, 90, 74]);
+
+          const ruralMainFull = ruralNormDash.replace(/(\d+)之\d+(號?)$/, '$1$2');
+          push(ruralMainFull, [92, 86, 70]);
+          const ruralMainDrop = ruralDropVillage.replace(/(\d+)之\d+(號?)$/, '$1$2');
+          push(ruralMainDrop, [90, 84, 68]);
+
+          return list;
+        };
+
+        if (!scored.length) {
+          for (const fb of buildRuralFallbacks(queryKey)) {
+            const res = matchRows(fb.k, fb.scores[0], fb.scores[1], fb.scores[2]);
+            if (res.length) {
+              scored = res;
+              effectiveKey = fb.k;
+              break;
+            }
+          }
+        }
         scored.sort((a, b) => b.score - a.score);
 
         if (!scored.length) {
