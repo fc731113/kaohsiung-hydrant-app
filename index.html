@@ -861,10 +861,10 @@
           const ruralNormDash = key.replace(/(\d+)[-－—~～](\d+)/g, '$1之$2');
           push(ruralNormDash, [99, 94, 78]);
 
-          const ruralDropVillage = ruralNormDash.replace(/^[^路街大道巷弄號段0-9]{1,4}[村里](?:[0-9]+鄰)?(?![路街大道0-9巷弄號段])/, '');
+          const ruralDropVillage = ruralNormDash.replace(/^[^路街巷弄號段0-9]{1,4}[村里](?:[0-9]+鄰)?(?!(?:大道|[路街0-9巷弄號段]))/, '');
           push(ruralDropVillage, [98, 92, 76]);
 
-          const ruralKeepVillage = ruralNormDash.replace(/^([^路街大道巷弄號段0-9]{1,4})[村里](?:[0-9]+鄰)?(?=[0-9巷弄])/, '$1');
+          const ruralKeepVillage = ruralNormDash.replace(/^([^路街巷弄號段0-9]{1,4})[村里](?:[0-9]+鄰)?(?=[0-9巷弄])/, '$1');
           push(ruralKeepVillage, [97, 90, 74]);
 
           const ruralMainFull = ruralNormDash.replace(/(\d+)之\d+(號?)$/, '$1$2');
