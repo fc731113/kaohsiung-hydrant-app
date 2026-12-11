@@ -1,6 +1,6 @@
 {
-  "name": "高雄水源查詢",
-  "short_name": "高雄水源",
+  "name": "高雄消防栓查詢",
+  "short_name": "高雄消防栓",
   "description": "高雄市消防栓極速定位系統",
   "start_url": "./index.html",
   "scope": "./",
